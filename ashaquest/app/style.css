@@ -265,3 +265,8 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .sib { display: inline-flex; align-items: center; gap: 8px; border: 1px solid rgba(0,0,0,.08); background: rgba(var(--card-rgb), .75); color: var(--ink); border-radius: 999px; padding: 4px 14px 4px 4px; font: inherit; font-weight: 700; cursor: pointer; }
 .sib:disabled { opacity: .5; }
 .sib-av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-size: 14px; }
+
+/* typed numbers inside steppers */
+input.v { border: none; background: rgba(var(--card-rgb), .7); color: var(--ink); border-radius: 12px; text-align: center; width: 76px; padding: 4px 0; font-family: var(--display); font-weight: 800; font-size: 30px; }
+.stepper.sm input.v { width: 64px; font-size: 22px; }
+input.v:focus { outline: 2px solid var(--accent); }

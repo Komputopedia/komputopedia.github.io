@@ -1,6 +1,6 @@
 // Data access for Kids Quest. All security is enforced by the database (RLS); this file only shapes calls.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
-import * as E from "./engine.js?v=202611210713";
+import * as E from "./engine.js?v=202612020840";
 
 export const SUPABASE_URL = "https://giedyhskakaarfxylrsy.supabase.co";
 const PUBLISHABLE_KEY = "sb_publishable_E_Ffj6dlK78QeMOHKYp6gA_YIZhCxKv"; // safe to publish; access is governed by RLS
@@ -105,10 +105,10 @@ export async function decideEntry(uid, entry, ok, extra = {}, allEntries = []) {
   }
 }
 export const setEntryStatus = (uid, id, status) => must(sb.from("entries").update({ status, ...stamp(uid) }).eq("id", id));
-export const parentLog = (uid, childId, activity, { date, qty, outcome_key, note, points, quran }) =>
+export const parentLog = (uid, childId, activity, { date, qty, outcome_key, note, points, quran, emoji }) =>
   must(sb.from("entries").insert({
     child_id: childId, activity_id: activity?.id || null, category_id: activity?.category_id || null, title: activity?.name || note || "Catatan",
-    emoji: activity?.emoji || "⭐", date, qty: qty ?? null, outcome_key: outcome_key || null, note: note || null, quran: quran || null,
+    emoji: activity?.emoji || emoji || "⭐", date, qty: qty ?? null, outcome_key: outcome_key || null, note: note || null, quran: quran || null,
     points: activity ? E.entryPoints(activity, { qty, outcome_key }) : points, status: "approved", source: "parent", ...stamp(uid),
   }));
 export const decideTx = (uid, id, ok) => must(sb.from("money_tx").update({ status: ok ? "approved" : "rejected", ...stamp(uid) }).eq("id", id));

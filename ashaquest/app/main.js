@@ -2,14 +2,14 @@
 import { h, render } from "https://esm.sh/preact@10.24.3";
 import { useState, useEffect, useMemo, useCallback, useRef } from "https://esm.sh/preact@10.24.3/hooks";
 import htm from "https://esm.sh/htm@3.1.1";
-import * as E from "./engine.js?v=202611210713";
-import * as A from "./api.js?v=202611210713";
-import { nextAllowance } from "./allowance.js?v=202611210713";
-import * as Q from "./quran.js?v=202611210713";
-import { t, locale } from "./i18n.js?v=202611210713";
+import * as E from "./engine.js?v=202612020840";
+import * as A from "./api.js?v=202612020840";
+import { nextAllowance } from "./allowance.js?v=202612020840";
+import * as Q from "./quran.js?v=202612020840";
+import { t, locale } from "./i18n.js?v=202612020840";
 
 const html = htm.bind(h);
-const APP_BUILD = "202611210713"; // set by bump-version.sh
+const APP_BUILD = "202612020840"; // set by bump-version.sh
 const VersionTag = () => html`<p class="muted small" style="text-align:center;opacity:.7">Asha Quest v0.2 · build ${APP_BUILD}</p>`;
 
 // ---------- formatting ----------
@@ -79,12 +79,29 @@ function ThemeSheet({ theme, onSave, onClose }) {
 }
 
 /** Number input without the keyboard: − value + buttons. */
+/** Number box inside a stepper: shows the value, and can be typed into (commits on Enter or leaving the box). */
+function NumField({ value, onCommit, step = 1, min = -999, max = 999, label }) {
+  const [txt, setTxt] = useState(null); // text while typing, null otherwise
+  const signedShow = min < 0 && value > 0 ? "+" : "";
+  const shown = txt ?? signedShow + (step < 1 ? fmtQty(value) : String(value));
+  const commit = () => {
+    if (txt == null) return;
+    const n = Number(String(txt).replace("½", ".5").replace(",", ".").replace("+", "").trim());
+    setTxt(null);
+    if (txt.trim() === "" || !Number.isFinite(n)) return;
+    onCommit(Math.max(min, Math.min(max, Math.round(n / step) * step)));
+  };
+  return html`<input class="v num" aria-label=${label} value=${shown} inputmode=${min < 0 ? "text" : step < 1 ? "decimal" : "numeric"}
+    onFocus=${(e) => { setTxt(String(value).replace(".", ",")); setTimeout(() => e.target.select(), 0); }}
+    onInput=${(e) => setTxt(e.target.value)} onBlur=${commit} onKeyDown=${(e) => e.key === "Enter" && (e.preventDefault(), e.target.blur())} />`;
+}
+
 function Stepper({ value, onChange, step = 1, min = -999, max = 999, label, suffix }) {
   const v = Number(value) || 0;
   const set = (n) => onChange(Math.max(min, Math.min(max, n)));
   return html`<div class="f"><span class="muted small" style="font-weight:800">${label}</span>
     <div class="stepper sm"><button type="button" aria-label=${(label || "") + " kurangi"} onClick=${() => set(v - step)}>−</button>
-      <span class="v num">${v > 0 && min < 0 ? "+" : ""}${v}${suffix ? html`<small> ${suffix}</small>` : null}</span>
+      <${NumField} value=${v} step=${step} min=${min} max=${max} label=${label} onCommit=${set} />${suffix ? html`<small class="muted">${suffix}</small>` : null}
       <button type="button" aria-label=${(label || "") + " tambah"} onClick=${() => set(v + step)}>+</button></div></div>`;
 }
 
@@ -304,6 +321,7 @@ function quranLog(v, act) {
   return v.entries.filter((x) => x.activity_id === act.id && x.quran && x.status !== "rejected")
     .sort((a, b) => (a.date === b.date ? (a.created_at < b.created_at ? 1 : -1) : a.date < b.date ? 1 : -1));
 }
+const fmtDec = (n) => (Math.round(n * 10) / 10).toString().replace(".", ",");
 const fmtQuran = (q) => q ? `${Q.surahName(q.surah)} ${q.from === q.to ? "ayat " + q.from : "ayat " + q.from + "–" + q.to}` : "";
 const QURAN_LOG_MAX = 7;
 
@@ -354,9 +372,17 @@ function LogSheet({ act, child, v, onClose, reload, parentUid }) {
   const [qty, setQty] = useState(1);
   const [day, setDay] = useState(0);
   const [note, setNote] = useState("");
-  const [quran, setQuran] = useState(null);
+  const [quran, setQuranRaw] = useState(null);
   const [busy, run] = useBusy();
   const needsQty = act.kind === "weekly" || !!act.unit;
+  // With a surah and ayat range, the amount fills itself: ayat counted, or pages worked out from the ayat.
+  const byAyat = /ayat/i.test(act.unit || ""), byPage = /hal/i.test(act.unit || "");
+  const setQuran = (q) => {
+    setQuranRaw(q);
+    if (!q?.surah || !needsQty) return;
+    if (byAyat) setQty(Q.ayatIn(q)); else if (byPage) setQty(Q.roundPages(Q.pagesRead(q), step));
+  };
+  const pagesHint = act.track_quran && byPage && quran?.surah ? t("pagesFromAyat", { n: fmtDec(Q.pagesRead(quran)) }) : null;
   const pts = E.entryPoints(act, { qty: needsQty ? qty : 1 });
   const send = () => run(async () => {
     const date = E.addDays(v.today, -day);
@@ -367,7 +393,10 @@ function LogSheet({ act, child, v, onClose, reload, parentUid }) {
   });
   return html`<${Sheet} title=${(act.emoji || "") + " " + act.name} onClose=${onClose}>
     ${needsQty ? html`<div class="f"><span class="muted">${t("howMany", { unit: act.unit || "" })}</span>
-      <div class="stepper"><button type="button" aria-label="Kurangi" onClick=${() => setQty(Math.max(step, qty - step))}>−</button><span class="v num">${fmtQty(qty)}</span><button type="button" aria-label="Tambah" onClick=${() => setQty(qty + step)}>+</button></div></div>` : null}
+      <div class="stepper"><button type="button" aria-label="Kurangi" onClick=${() => setQty(Math.max(step, qty - step))}>−</button>
+        <${NumField} value=${qty} step=${step} min=${step} max=${999} label=${t("howMany", { unit: act.unit || "" })} onCommit=${setQty} />
+        <button type="button" aria-label="Tambah" onClick=${() => setQty(qty + step)}>+</button></div>
+      ${pagesHint ? html`<span class="muted small">${pagesHint}</span>` : null}</div>` : null}
     ${act.kind !== "weekly" ? html`<p class="amt ${amtClass(pts)}">${signed(pts) || "0"} poin</p>` : null}
     <div class="seg"><button type="button" aria-pressed=${day === 0} onClick=${() => setDay(0)}>${t("today")}</button><button type="button" aria-pressed=${day === 1} onClick=${() => setDay(1)}>${t("yesterday")}</button></div>
     ${act.track_quran ? html`<${QuranPicker} v=${v} act=${act} value=${quran} onChange=${setQuran} />` : null}
@@ -648,8 +677,29 @@ function CheckTab({ S, child, v, reload }) {
       <div class="tiles">${v.acts.filter((a) => a.active).map((a) => html`<button type="button" class="tile ${a.points < 0 ? "neg" : ""}" onClick=${() => setLogOpen(a)}><span class="em">${a.emoji}</span><span class="nm">${a.name}</span></button>`)}</div>
       ${logOpen && (logOpen.kind === "outcome" ? html`<${ParentOutcomeSheet} S=${S} act=${logOpen} child=${child} v=${v} onClose=${() => setLogOpen(null)} reload=${reload} />` : html`<${LogSheet} act=${logOpen} child=${child} v=${v} parentUid=${uid} onClose=${() => setLogOpen(null)} reload=${reload} />`)}
     </section>
+    <${SpecialPoints} S=${S} child=${child} v=${v} reload=${reload} />
     <${StarsPanel} S=${S} child=${child} v=${v} reload=${reload} />
     <${ParentHistory} S=${S} v=${v} reload=${reload} />`;
+}
+
+/** One-off points from a parent with a reason: a correction, or a surprise bonus. */
+function SpecialPoints({ S, child, v, reload }) {
+  const [busy, run] = useBusy();
+  const [f, setF] = useState({ reason: "", points: 1, date: v.today });
+  const ok = f.reason.trim() && f.points !== 0;
+  const give = () => run(async () => {
+    await A.parentLog(S.uid, child.id, null, { date: f.date, note: f.reason.trim(), points: f.points, emoji: f.points > 0 ? "🎁" : "✏️" });
+    setF({ reason: "", points: 1, date: v.today }); await reload();
+  }, t("saved"));
+  return html`<section class="panel"><h2>${t("specialPoints")}</h2>
+    <p class="muted small">${t("specialHint")}</p>
+    <div class="chips">${[t("spCorrection"), t("spBonus")].map((x) => html`<button type="button" class="chip-btn" onClick=${() => setF({ ...f, reason: x + ": " })}>${x}</button>`)}</div>
+    <div class="form">
+      <label class="f full">${t("reason")}<input class="in" maxlength="80" value=${f.reason} onInput=${(e) => setF({ ...f, reason: e.target.value })} /></label>
+      <${Stepper} label="Poin" value=${f.points} min=${-50} max=${50} onChange=${(n) => setF({ ...f, points: n })} />
+      <label class="f">${t("date")}<input class="in" type="date" max=${v.today} value=${f.date} onInput=${(e) => setF({ ...f, date: e.target.value || v.today })} /></label></div>
+    <button class="btn" disabled=${busy || !ok} onClick=${give}>${f.points < 0 ? t("spTake", { n: -f.points }) : t("spGive", { n: f.points })}</button>
+  </section>`;
 }
 
 function StarsPanel({ S, child, v, reload }) {
